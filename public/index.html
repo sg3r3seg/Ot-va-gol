@@ -41,6 +41,8 @@ h1{font-weight:900}body[data-p=home] h1{display:none}
 .tile{display:flex;align-items:center;gap:14px;text-align:right;padding:16px}
 .tile i{font-style:normal;font-size:34px}.tile small{display:block;font-weight:400}.tile strong{font-size:21px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid button{margin:0;min-height:84px}
+.miss{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:56px;font-weight:900;color:#fff;background:#b3001bdd;z-index:9;pointer-events:none;animation:miss 1.6s forwards}
+@keyframes miss{0%{transform:scale(.3);opacity:0}20%{transform:scale(1.1);opacity:1}75%{opacity:1}100%{opacity:0;visibility:hidden}}
 </style>
 </head>
 <body>
@@ -68,6 +70,20 @@ function show(page,...n){clearInterval(tick);document.body.dataset.p=page;app.re
 function leave(){unsub.forEach(f=>f());unsub=[];home()}
 const pick=used=>{let l=[...LETTERS].filter(x=>!used.includes(x));if(!l.length)l=[...LETTERS];return l[Math.floor(Math.random()*l.length)]};
 function whistle(){if(!cfg.sound)return;try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.frequency.value=2300;g.gain.value=.08;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.4)}catch(e){}}
+const TASKS=["לשדר דקה כמו פרשן בגמר מונדיאל","לעשות חגיגת שער מוגזמת","להגיד לכל שחקן מחמאה","10 נגיעות בכדור דמיוני בהילוך איטי","להחמיא לקבוצה של מישהו אחר","לחקות שופט בבדיקת VAR","לדבר כמו מאמן במסיבת עיתונאים עד התור הבא"];
+function boo(){if(!cfg.sound)return;try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.type="sawtooth";o.frequency.setValueAtTime(300,a.currentTime);o.frequency.exponentialRampToValueAtTime(70,a.currentTime+.9);g.gain.value=.08;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.9)}catch(e){}}
+function miss(){boo();const m=el("div",{className:"miss",textContent:"❌ החמצה!"});document.body.append(m);setTimeout(()=>m.remove(),1700)}
+// ids, names: players who played this round; cards: {id:{y,out}}
+function penalties(ids,names,add,wrong,cards){
+ const next={},news=[];
+ ids.forEach((id,i)=>{let y=(cards[id]||{}).y||0,out=false;
+  if(wrong[i]){y++;if(y>=2){y=0;out=true;news.push("🟥 "+names[i]+": כרטיס אדום, בחוץ בסיבוב הבא")}else news.push("🟨 "+names[i]+": כרטיס צהוב");news.push("➖ "+names[i]+": "+wrong[i]*5+" נקודות ירדו")}
+  next[id]={y,out}});
+ const low=Math.min(...add),losers=names.filter((n,i)=>add[i]===low);
+ if(ids.length>1&&low<Math.max(...add))news.push("😂 העונש של "+losers[Math.floor(Math.random()*losers.length)]+": "+TASKS[Math.floor(Math.random()*TASKS.length)]);
+ return {cards:next,news,missed:wrong.some(Boolean)};
+}
+const newsBox=news=>news&&news.length?[card(h("📋 יומן המשחק"),...news.map(t=>text(t)))]:[];
 const norm=s=>(s||"").replace(/["'׳״\-\s]/g,"");
 function autoScore(all,ci,a,letter){if(!a||!a.startsWith(letter))return 0;return all.filter(x=>norm(x[ci])===norm(a)).length>1?5:10}
 
@@ -102,11 +118,11 @@ function judge(cats,letter,names,answers,onOk){
  const picks=[];
  const blocks=cats.map((c,ci)=>card(el("h3",{textContent:c}),...names.map((p,pi)=>{
   const a=answers[pi][ci]||"",sel=el("select");
-  [10,5,0].forEach(v=>sel.append(el("option",{value:v,textContent:v+" נק׳"})));
-  sel.value=autoScore(answers,ci,a,letter);picks.push([pi,sel]);
+  [10,5,0].forEach(v=>sel.append(el("option",{value:v,textContent:v?v+" נק׳":a?"טעות -5":"ריק 0"})));
+  sel.value=autoScore(answers,ci,a,letter);picks.push([pi,sel,a]);
   return el("div",{className:"row"},el("span",{textContent:p+": "+(a||"—")}),sel)})));
  return [text("בדיקת VAR: האות "+letter+". בדקו שהתשובות מתאימות ליבשת או לליגה שנבחרה."),...blocks,
-  btn("אשרו ניקוד",()=>{const add=names.map(()=>0);picks.forEach(([i,s])=>add[i]+=+s.value);onOk(add)})];
+  btn("אשרו ניקוד",()=>{const add=names.map(()=>0),wrong=names.map(()=>0);picks.forEach(([i,s,a])=>{if(+s.value)add[i]+=+s.value;else if(a){add[i]-=5;wrong[i]++}});onOk(add,wrong)})];
 }
 function table(names,scores){return card(h("🏆 הטבלה"),...names.map((n,i)=>[n,scores[i]||0]).sort((a,b)=>b[1]-a[1]).map(([n,s],i)=>el("div",{className:"row"},el("span",{textContent:(i+1)+". "+n}),el("b",{textContent:s}))))}
 
@@ -114,12 +130,15 @@ function localSetup(level,region){
  const inp=el("input",{value:cfg.name,placeholder:"שמות מופרדים בפסיק"});
  show("play",h(LEVELS[level].icon+" "+level+" · "+region),card(el("label",{},"מי משחק? (עד 8)",inp),btn("שריקת פתיחה",()=>{
   let names=inp.value.split(",").map(s=>s.trim()).filter(Boolean).slice(0,8);if(!names.length)names=["שחקן 1"];
-  const cats=LEVELS[level].cats,scores=names.map(()=>0),used=[];
-  const round=()=>{let letter=pick(used),turn=0;const ans=[];
-   const ready=()=>show("play",card(h("התור של "+names[turn]),text("תעבירו את הטלפון. האות תיחשף בלחיצה."),
-     btn("אני מוכן",()=>{used.push(letter);playScreen(letter,cats,cfg.secs,names[turn]+" · "+region,a=>{ans[turn++]=a;turn<names.length?ready():
-       show("play",...judge(cats,letter,names,ans,add=>{add.forEach((v,i)=>scores[i]+=v);show("play",table(names,scores),btn("סיבוב הבא",round),btn("לתפריט",home,"alt"))}))})}),
-     ...(turn?[]:[btn("החלף אות",()=>{used.push(letter);letter=pick(used);ready()},"alt")])));
+  const cats=LEVELS[level].cats,scores=names.map(()=>0),used=[],ids=names.map((n,i)=>i);let cards={};
+  const round=()=>{let letter=pick(used),turn=0;const playing=ids.filter(i=>!(cards[i]||{}).out),ans=[];
+   const results=(add,wrong)=>{playing.forEach((id,k)=>scores[id]+=add[k]);const r=penalties(playing,playing.map(i=>names[i]),add,wrong,cards);cards=r.cards;
+    show("play",...newsBox(r.news),table(names,scores),btn("סיבוב הבא",round),btn("לתפריט",home,"alt"));if(r.missed)miss()};
+   const ready=()=>{const who=names[playing[turn]];show("play",card(h("התור של "+who),text("תעבירו את הטלפון. האות תיחשף בלחיצה."),
+     btn("אני מוכן",()=>{used.push(letter);playScreen(letter,cats,cfg.secs,who+" · "+region,a=>{ans[turn++]=a;turn<playing.length?ready():
+       show("play",...judge(cats,letter,playing.map(i=>names[i]),ans,results))})}),
+     ...(turn?[]:[btn("החלף אות",()=>{used.push(letter);letter=pick(used);ready()},"alt")])))};
+   if(!playing.length){cards={};round();return}
    ready()};
   round();
  })),btn("חזרה",()=>pickRegion(level),"alt"));
@@ -162,7 +181,7 @@ function rooms(){
 }
 function lobby(c,id){
  const ref=c.db.doc("rooms/"+id),mine=c.db.doc("rooms/"+id+"/players/"+c.me);
- let room=null,list=null,view="",played=0;
+ let room=null,list=null,view="",played=0,booed=0;
  const fail=()=>show("rooms",card(text("החיבור לשרת נותק.")),btn("לתפריט",leave));
  unsub.push(ref.onSnapshot(s=>{room=s.exists?s.data():null;draw()},fail));
  unsub.push(c.db.collection("rooms/"+id+"/players").onSnapshot(s=>{list=s.docs.map(d=>({id:d.id,...d.data()}));draw()},fail));
@@ -175,23 +194,27 @@ function lobby(c,id){
   if(room.status==="play"){
    const me=list.find(p=>p.id===c.me);if(!me)return;
    const r=room.round;
-   if(me.round<r&&played<r){played=r;view="p"+r;const letter=room.letter;
+   const out=i=>((room.cards||{})[i]||{}).out;
+    if(me.round<r&&played<r&&out(c.me)){played=r;mine.update({round:r,answers:[]}).catch(fail);return}
+    if(me.round<r&&played<r){played=r;view="p"+r;const letter=room.letter;
     playScreen(letter,cats,cfg.secs,"שרת "+id+" · "+room.region,a=>{view="";mine.update({round:r,answers:a}).catch(fail)});return}
    if(me.round<r)return;
-   const inRound=list.filter(p=>p.round===r),all=inRound.length===list.length;
+   const done=list.filter(p=>p.round===r),all=done.length===list.length,inRound=done.filter(p=>!out(p.id));
    if(host&&(view==="j"+r))return;
    if(host&&all){view="j"+r;show("rooms",...judgeRoom(inRound,cats),exit);return}
-   view="w";show("rooms",card(h("מחכים לשאר…"),text(inRound.length+" מתוך "+list.length+" סיימו"),text(all?"המארח בודק תשובות":"","sm")),
-    ...(host?[btn("סיים סיבוב בלי השאר",()=>{view="j"+r;show("rooms",...judgeRoom(list.filter(p=>p.round===r),cats),exit)})]:[]),exit);
+   view="w";show("rooms",card(h("מחכים לשאר…"),...(out(c.me)?[text("🟥 כרטיס אדום: אתה בחוץ בסיבוב הזה")]:[]),text(done.length+" מתוך "+list.length+" סיימו"),text(all?"המארח בודק תשובות":"","sm")),
+    ...(host?[btn("סיים סיבוב בלי השאר",()=>{view="j"+r;show("rooms",...judgeRoom(list.filter(p=>p.round===r&&!out(p.id)),cats),exit)})]:[]),exit);
    return;
   }
   view="";
-  show("rooms",card(text("קוד השרת"),el("div",{className:"code",textContent:id}),text(room.level+" · "+room.region+" · "+names.length+" שחקנים","sm")),scoreBox(),
+  show("rooms",...newsBox(room.news),card(text("קוד השרת"),el("div",{className:"code",textContent:id}),text(room.level+" · "+room.region+" · "+names.length+" שחקנים","sm")),scoreBox(),
    host?btn(room.round?"סיבוב הבא":"התחל משחק",start):text("מחכים שהמארח יתחיל…"),exit);
+  if(room.missed&&booed<room.round){booed=room.round;miss()}
  }
- function judgeRoom(ps,cats){return judge(cats,room.letter,ps.map(p=>p.name),ps.map(p=>p.answers),add=>{
+ function judgeRoom(ps,cats){return judge(cats,room.letter,ps.map(p=>p.name),ps.map(p=>p.answers),(add,wrong)=>{
   const scores={...room.scores};ps.forEach((p,i)=>scores[p.id]=(scores[p.id]||0)+add[i]);
-  view="";ref.update({status:"lobby",scores}).catch(fail)})}
+  const r=penalties(ps.map(p=>p.id),ps.map(p=>p.name),add,wrong,room.cards||{});
+  view="";ref.update({status:"lobby",scores,cards:r.cards,news:r.news,missed:r.missed}).catch(fail)})}
 }
 home();
 </script>
