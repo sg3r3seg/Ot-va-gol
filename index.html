@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>אות וגול</title>
+<meta name="claude:search" content="אות וגול: משחק ארץ עיר בנושא כדורגל בעברית. מגרילים אות, ממלאים קטגוריות כמו שחקן, קבוצה ומאמן נגד הזמן, ומנקדים יחד. לשחק על אותו טלפון או בשרתים פרטיים עם חברים.">
+<style>
+:root{--g:#0b3d20;--c:#12552e;--t:#f4fff6;--a:#d7ff3f}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Arial,sans-serif;color:var(--t);background:repeating-linear-gradient(var(--g) 0 80px,#0e4525 80px 160px);min-height:100vh;padding:16px}
+main{max-width:460px;margin:auto}
+h1{text-align:center;margin:8px 0 16px}
+.card{background:var(--c);border:2px solid #ffffff33;border-radius:16px;padding:16px;margin-bottom:12px}
+input,button,select{font:inherit;width:100%;padding:12px;border-radius:10px;border:0}
+input,select{background:#fff;color:#111;margin:4px 0 8px}
+button{background:var(--a);color:#10240f;font-weight:800;margin-top:8px;cursor:pointer}
+button.alt{background:#ffffff22;color:var(--t)}
+.letter{font-size:96px;font-weight:900;text-align:center;color:var(--a);line-height:1.1}
+.timer{position:sticky;top:0;text-align:center;font-size:28px;font-weight:900;background:#000a;border-radius:12px;padding:6px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0}
+.row span{flex:1}.row select{width:110px;margin:0;padding:8px}
+.bad{border:2px solid #ff6b6b}
+.home button{font-size:20px;padding:20px;text-align:right}
+body[data-p=play]{--c:#14532d;--a:#d7ff3f}
+body[data-p=rooms]{--c:#173f7a;--a:#6fd3ff;background:#0a1f44}
+body[data-p=set]{--c:#3a3a45;--a:#ffc857;background:#1d1d24}
+.sm{font-size:14px;opacity:.85}
+.code{font-size:44px;font-weight:900;text-align:center;letter-spacing:8px;direction:ltr;color:var(--a)}
+</style>
+</head>
+<body>
+<main><h1>⚽ אות וגול</h1><div id="app"></div></main>
+<script>
+const LEVELS={
+ "מדינות":{icon:"🌍",note:"רמה 1",cats:["נבחרת","מדינה עם ליגה","עיר כדורגל","אצטדיון"]},
+ "קבוצות":{icon:"🛡️",note:"רמה 2",cats:["קבוצה ישראלית","קבוצה אירופית","קבוצה מהעולם","אצטדיון"]},
+ "שחקנים":{icon:"👟",note:"רמה 3",cats:["שחקן","שוער","שחקן ישראלי","מאמן","אגדת עבר"]}};
+const LETTERS="אבגדהזחטיכלמנסעפצקרשת";
+const app=document.getElementById("app");
+const cfg={name:"",secs:90,sound:true};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem("cfg")))}catch(e){}
+const save=()=>{try{localStorage.setItem("cfg",JSON.stringify(cfg))}catch(e){}};
+let tick=null,unsub=[];
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const card=(...k)=>el("div",{className:"card"},...k);
+const btn=(text,fn,cls="")=>el("button",{textContent:text,onclick:fn,className:cls});
+const text=(t,c="")=>el("p",{textContent:t,className:c});
+const h=t=>el("h2",{textContent:t});
+function show(page,...n){clearInterval(tick);document.body.dataset.p=page;app.replaceChildren(...n);scrollTo(0,0)}
+function leave(){unsub.forEach(f=>f());unsub=[];home()}
+const pick=used=>{let l=[...LETTERS].filter(x=>!used.includes(x));if(!l.length)l=[...LETTERS];return l[Math.floor(Math.random()*l.length)]};
+function whistle(){if(!cfg.sound)return;try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.frequency.value=2300;g.gain.value=.08;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.4)}catch(e){}}
+const norm=s=>(s||"").replace(/["'׳״\-\s]/g,"");
+function autoScore(all,ci,a,letter){if(!a||!a.startsWith(letter))return 0;return all.filter(x=>norm(x[ci])===norm(a)).length>1?5:10}
+
+function home(){
+ const d=card(btn("⚽ התחל משחק",levels),btn("👥 שרתים פרטיים",rooms),btn("⚙️ הגדרות",settings));d.classList.add("home");
+ show("home",card(text("ארץ עיר של חובבי כדורגל: אות אחת, שעון רץ, ומי שמכיר יותר כדורגל מנצח. משחקים לפי רמות, לבד או עם חברים.")),d);
+}
+function settings(){
+ const n=el("input",{value:cfg.name,maxLength:20,placeholder:"השם שלך"});
+ const t=el("select");[60,90,120].forEach(v=>t.append(el("option",{value:v,textContent:v+" שניות",selected:v===cfg.secs})));
+ const s=el("select");[["1","פועלת"],["0","כבויה"]].forEach(([v,l])=>s.append(el("option",{value:v,textContent:l,selected:(v==="1")===cfg.sound})));
+ show("set",h("⚙️ הגדרות"),card(el("label",{},"שם",n),el("label",{},"זמן לכל תור",t),el("label",{},"שריקה",s),
+  btn("שמור",()=>{cfg.name=n.value.trim();cfg.secs=+t.value;cfg.sound=s.value==="1";save();home()})),btn("חזרה",home,"alt"));
+}
+function levelCards(fn){return Object.entries(LEVELS).map(([k,v])=>card(h(v.icon+" "+v.note+": "+k),text(v.cats.join(" · "),"sm"),btn("בחר",()=>fn(k))))}
+function levels(){show("play",h("בחרו רמה"),...levelCards(localSetup),btn("חזרה",home,"alt"))}
+
+function playScreen(letter,cats,secs,title,onDone){
+ const inputs=cats.map(()=>el("input",{autocomplete:"off",maxLength:40}));
+ const end=Date.now()+secs*1000,timer=el("div",{className:"timer"});let over=false;
+ const done=()=>{if(over)return;over=true;clearInterval(tick);whistle();onDone(inputs.map(i=>i.value.trim()))};
+ show("play",timer,card(text(title),el("div",{className:"letter",textContent:letter}),...cats.map((c,i)=>el("label",{},c,inputs[i])),btn("סיימתי!",done)));
+ const upd=()=>{const s=Math.max(0,Math.ceil((end-Date.now())/1000));timer.textContent="⏱ "+s;if(!s)done()};
+ upd();tick=setInterval(upd,250);
+}
+function judge(cats,letter,names,answers,onOk){
+ const picks=[];
+ const blocks=cats.map((c,ci)=>card(el("h3",{textContent:c}),...names.map((p,pi)=>{
+  const a=answers[pi][ci]||"",sel=el("select");
+  [10,5,0].forEach(v=>sel.append(el("option",{value:v,textContent:v+" נק׳"})));
+  sel.value=autoScore(answers,ci,a,letter);picks.push([pi,sel]);
+  return el("div",{className:"row"},el("span",{textContent:p+": "+(a||"—")}),sel)})));
+ return [text("בדיקת VAR: האות "+letter+". בדקו ושנו ניקוד לתשובה לא נכונה."),...blocks,
+  btn("אשרו ניקוד",()=>{const add=names.map(()=>0);picks.forEach(([i,s])=>add[i]+=+s.value);onOk(add)})];
+}
+function table(names,scores){return card(h("🏆 הטבלה"),...names.map((n,i)=>[n,scores[i]||0]).sort((a,b)=>b[1]-a[1]).map(([n,s],i)=>el("div",{className:"row"},el("span",{textContent:(i+1)+". "+n}),el("b",{textContent:s}))))}
+
+function localSetup(level){
+ const inp=el("input",{value:cfg.name,placeholder:"שמות מופרדים בפסיק"});
+ show("play",h(LEVELS[level].icon+" "+level),card(el("label",{},"מי משחק? (עד 8)",inp),btn("שריקת פתיחה",()=>{
+  let names=inp.value.split(",").map(s=>s.trim()).filter(Boolean).slice(0,8);if(!names.length)names=["שחקן 1"];
+  const cats=LEVELS[level].cats,scores=names.map(()=>0),used=[];
+  const round=()=>{let letter=pick(used),turn=0;const ans=[];
+   const ready=()=>show("play",card(h("התור של "+names[turn]),text("תעבירו את הטלפון. האות תיחשף בלחיצה."),
+     btn("אני מוכן",()=>{used.push(letter);playScreen(letter,cats,cfg.secs,names[turn],a=>{ans[turn++]=a;turn<names.length?ready():
+       show("play",...judge(cats,letter,names,ans,add=>{add.forEach((v,i)=>scores[i]+=v);show("play",table(names,scores),btn("סיבוב הבא",round),btn("לתפריט",home,"alt"))}))})}),
+     ...(turn?[]:[btn("החלף אות",()=>{used.push(letter);letter=pick(used);ready()},"alt")])));
+   ready()};
+  round();
+ })),btn("חזרה",levels,"alt"));
+}
+
+let dbp=null;
+function connect(){return dbp||(dbp=(async()=>{if(!window.claude)return null;const db=await claude.use("db"),user=await claude.use("user");if(!db||!user)return null;return {db,me:await user.id()}})())}
+function rooms(){
+ const name=el("input",{value:cfg.name,maxLength:20,placeholder:"השם שלך"});
+ const code=el("input",{maxLength:5,placeholder:"קוד שרת",autocapitalize:"characters",dir:"ltr"});
+ const lvl=el("select");Object.keys(LEVELS).forEach(k=>lvl.append(el("option",{value:k,textContent:k})));
+ const msg=text("מתחבר…","sm");
+ const make=btn("צור שרת",()=>go(true)),join=btn("הצטרף",()=>go(false));make.disabled=join.disabled=true;
+ show("rooms",h("👥 שרתים פרטיים"),card(el("label",{},"שם",name)),card(h("➕ שרת חדש"),el("label",{},"רמה",lvl),make),card(h("🔑 הצטרפות"),code,join),msg,btn("חזרה",home,"alt"));
+ let c=null;
+ connect().then(x=>{c=x;if(!x){msg.textContent="שרתים פרטיים זמינים רק למי שמחובר לחשבון Claude וקיבל גישה למשחק.";return}msg.textContent="";make.disabled=join.disabled=false}).catch(()=>msg.textContent="החיבור נכשל. נסו לרענן.");
+ async function go(isNew){
+  const n=name.value.trim();if(!n){msg.textContent="כתבו שם";return}
+  cfg.name=n;save();make.disabled=join.disabled=true;
+  try{
+   const abc="ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+   const id=isNew?Array.from({length:5},()=>abc[Math.floor(Math.random()*abc.length)]).join(""):code.value.trim().toUpperCase();
+   const ref=c.db.doc("rooms/"+(id||"-"));
+   if(isNew)await ref.set({host:c.me,level:lvl.value,status:"lobby",round:0,letter:"",used:"",scores:{}});
+   else if(!(await ref.get()).exists){msg.textContent="לא נמצא שרת כזה";make.disabled=join.disabled=false;return}
+   const mine=c.db.doc("rooms/"+id+"/players/"+c.me),old=await mine.get();
+   if(!old.exists)await mine.set({name:n,round:0,answers:[]});
+   lobby(c,id);
+  }catch(e){msg.textContent="לא הצלחנו להתחבר לשרת. ייתכן שאין לכם הרשאת כתיבה.";make.disabled=join.disabled=false}
+ }
+}
+function lobby(c,id){
+ const ref=c.db.doc("rooms/"+id),mine=c.db.doc("rooms/"+id+"/players/"+c.me);
+ let room=null,list=null,view="",played=0;
+ const fail=()=>show("rooms",card(text("החיבור לשרת נותק.")),btn("לתפריט",leave));
+ unsub.push(ref.onSnapshot(s=>{room=s.exists?s.data():null;draw()},fail));
+ unsub.push(c.db.collection("rooms/"+id+"/players").onSnapshot(s=>{list=s.docs.map(d=>({id:d.id,...d.data()}));draw()},fail));
+ function start(){const l=pick([...(room.used||"")]);ref.update({status:"play",round:room.round+1,letter:l,used:(room.used||"")+l}).catch(fail)}
+ function draw(){
+  if(!room||!list)return;
+  const host=room.host===c.me,cats=LEVELS[room.level].cats,names=list.map(p=>p.name);
+  const scoreBox=()=>table(names,list.map(p=>room.scores[p.id]));
+  const exit=btn("יציאה",leave,"alt");
+  if(room.status==="play"){
+   const me=list.find(p=>p.id===c.me);if(!me)return;
+   const r=room.round;
+   if(me.round<r&&played<r){played=r;view="p"+r;const letter=room.letter;
+    playScreen(letter,cats,cfg.secs,"שרת "+id,a=>{view="";mine.update({round:r,answers:a}).catch(fail)});return}
+   if(me.round<r)return;
+   const inRound=list.filter(p=>p.round===r),all=inRound.length===list.length;
+   if(host&&(view==="j"+r))return;
+   if(host&&all){view="j"+r;show("rooms",...judgeRoom(inRound,cats),exit);return}
+   view="w";show("rooms",card(h("מחכים לשאר…"),text(inRound.length+" מתוך "+list.length+" סיימו"),text(all?"המארח בודק תשובות":"","sm")),
+    ...(host?[btn("סיים סיבוב בלי השאר",()=>{view="j"+r;show("rooms",...judgeRoom(list.filter(p=>p.round===r),cats),exit)})]:[]),exit);
+   return;
+  }
+  view="";
+  show("rooms",card(text("קוד השרת"),el("div",{className:"code",textContent:id}),text(room.level+" · "+names.length+" שחקנים","sm")),scoreBox(),
+   host?btn(room.round?"סיבוב הבא":"התחל משחק",start):text("מחכים שהמארח יתחיל…"),exit);
+ }
+ function judgeRoom(ps,cats){return judge(cats,room.letter,ps.map(p=>p.name),ps.map(p=>p.answers),add=>{
+  const scores={...room.scores};ps.forEach((p,i)=>scores[p.id]=(scores[p.id]||0)+add[i]);
+  view="";ref.update({status:"lobby",scores}).catch(fail)})}
+}
+home();
+</script>
+</body>
+</html>
