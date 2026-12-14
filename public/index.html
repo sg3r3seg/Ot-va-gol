@@ -103,8 +103,16 @@ function localSetup(level){
  })),btn("חזרה",levels,"alt"));
 }
 
+function httpDb(){
+ const call=async(method,path,body)=>{const r=await fetch("/api?path="+encodeURIComponent(path),{method,body:body&&JSON.stringify(body)});if(!r.ok)throw Error(r.status);return r.json()};
+ const snap=d=>({exists:!!d,data:()=>d});
+ const watch=(load,cb,err)=>{let last,stop=false,fails=0;const run=async()=>{if(stop)return;try{const j=await load();fails=0;const k=JSON.stringify(j);if(!stop&&k!==last){last=k;cb(j)}}catch(e){if(++fails===8&&!stop)err(e)}setTimeout(run,1500)};run();return()=>stop=true};
+ return {doc:p=>({get:async()=>snap((await call("GET",p)).data),set:d=>call("PUT",p,d),update:d=>call("PATCH",p,d),onSnapshot:(cb,err)=>watch(()=>call("GET",p),j=>cb(snap(j.data)),err)}),
+  collection:p=>({onSnapshot:(cb,err)=>watch(()=>call("GET",p),j=>cb({docs:j.list.map(x=>({id:x.id,data:()=>x.data}))}),err)})};
+}
+function myId(){const rnd=()=>Math.random().toString(36).slice(2,12).padEnd(10,"0");try{let id=sessionStorage.getItem("uid");if(!id){id=rnd();sessionStorage.setItem("uid",id)}return id}catch(e){return rnd()}}
 let dbp=null;
-function connect(){return dbp||(dbp=(async()=>{if(!window.claude)return null;const db=await claude.use("db"),user=await claude.use("user");if(!db||!user)return null;return {db,me:await user.id()}})())}
+function connect(){return dbp||(dbp=(async()=>{if(!window.claude)return {db:httpDb(),me:myId()};const db=await claude.use("db"),user=await claude.use("user");if(!db||!user)return null;return {db,me:await user.id()}})())}
 function rooms(){
  const name=el("input",{value:cfg.name,maxLength:20,placeholder:"השם שלך"});
  const code=el("input",{maxLength:5,placeholder:"קוד שרת",autocapitalize:"characters",dir:"ltr"});
